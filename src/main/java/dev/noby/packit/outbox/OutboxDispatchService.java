@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.kafka.support.SendResult;
@@ -16,6 +17,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
@@ -44,13 +46,14 @@ public class OutboxDispatchService {
                 kafka.send(record).get(timeout,TimeUnit.MILLISECONDS);
             } else if ("packit.document.commands".equals(row.destination())) {
                 CorrelationData confirm = new CorrelationData(row.eventId().toString());
-                rabbit.convertAndSend(row.destination(), row.routingKey(), mapper.readValue(row.payload(),Object.class), message -> {
-                    MessageProperties properties = message.getMessageProperties();
-                    properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-                    properties.setHeader("X-Correlation-Id", correlation);
-                    properties.setMessageId(row.eventId().toString());
-                    return message;
-                }, confirm);
+                MessageProperties properties = new MessageProperties();
+                properties.setContentType("application/json");
+                properties.setContentEncoding(StandardCharsets.UTF_8.name());
+                properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+                properties.setHeader("X-Correlation-Id", correlation);
+                properties.setMessageId(row.eventId().toString());
+                Message documentCommand = new Message(row.payload().getBytes(StandardCharsets.UTF_8), properties);
+                rabbit.send(row.destination(), row.routingKey(), documentCommand, confirm);
                 CorrelationData.Confirm result = confirm.getFuture().get(timeout,TimeUnit.MILLISECONDS);
                 if (!result.isAck() || confirm.getReturned() != null) {
                     throw new IllegalStateException("RabbitMQ no confirmó el enrutamiento: " + result.getReason());
