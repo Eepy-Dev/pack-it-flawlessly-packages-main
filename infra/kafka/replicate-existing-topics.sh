@@ -2,10 +2,9 @@
 set -euo pipefail
 
 brokers="kafka:29092,kafka2:29092,kafka3:29092"
-broker_ids="1,2,3"
+broker_count=3
 topics_file="/tmp/packit-topics-to-move.json"
 reassignment_file="/tmp/packit-reassignment.json"
-generated_file="/tmp/packit-reassignment-output.txt"
 
 echo "Waiting for the three-broker Kafka cluster at ${brokers}."
 for attempt in $(seq 1 60); do
@@ -25,34 +24,35 @@ if [[ "${#topics[@]}" -eq 0 ]]; then
   exit 0
 fi
 
-printf '{"version":1,"topics":[' > "${topics_file}"
+printf '{"version":1,"partitions":[' > "${reassignment_file}"
 separator=""
 for topic in "${topics[@]}"; do
-  printf '%s{"topic":"%s"}' "${separator}" "${topic}" >> "${topics_file}"
-  separator="," 
+  mapfile -t partitions < <(kafka-topics --bootstrap-server "${brokers}" --describe --topic "${topic}" \
+    | awk '/ Partition: [0-9]+ / { print $4 }')
+  for partition in "${partitions[@]}"; do
+    first=$((partition % broker_count + 1))
+    second=$(((partition + 1) % broker_count + 1))
+    third=$(((partition + 2) % broker_count + 1))
+    printf '%s{"topic":"%s","partition":%s,"replicas":[%s,%s,%s]}' \
+      "${separator}" "${topic}" "${partition}" "${first}" "${second}" "${third}" >> "${reassignment_file}"
+    separator=","
+  done
 done
-printf ']}\n' >> "${topics_file}"
+printf ']}\n' >> "${reassignment_file}"
 
-echo "Generating RF3 assignment for existing Pack-It topics: ${topics[*]}"
-kafka-reassign-partitions \
-  --bootstrap-server "${brokers}" \
-  --topics-to-move-json-file "${topics_file}" \
-  --broker-list "${broker_ids}" \
-  --generate > "${generated_file}"
-
-awk '/Proposed partition reassignment configuration/ { getline; print; exit }' "${generated_file}" > "${reassignment_file}"
-if [[ ! -s "${reassignment_file}" ]]; then
-  cat "${generated_file}"
-  echo "Kafka did not return a proposed partition assignment." >&2
+if ! grep -q '"replicas":\[[0-9],[0-9],[0-9]\]' "${reassignment_file}"; then
+  cat "${reassignment_file}"
+  echo "No Pack-It partition assignments were generated." >&2
   exit 1
 fi
 
-echo "Applying the RF3 reassignment without deleting existing topic data."
+echo "Applying explicit RF3 assignments across brokers 1, 2 and 3 for: ${topics[*]}"
 kafka-reassign-partitions \
   --bootstrap-server "${brokers}" \
   --reassignment-json-file "${reassignment_file}" \
   --execute
 
+completed=0
 for attempt in $(seq 1 120); do
   verification="$(kafka-reassign-partitions \
     --bootstrap-server "${brokers}" \
@@ -62,12 +62,30 @@ for attempt in $(seq 1 120); do
       exit 1
     }
   printf '%s\n' "${verification}"
+  if grep -qi 'failed' <<< "${verification}"; then
+    echo "Kafka reported a failed replication reassignment." >&2
+    exit 1
+  fi
   if ! grep -qiE 'still in progress|is in progress' <<< "${verification}"; then
-    echo "Existing Pack-It topics now use the three-broker RF3 assignment."
-    exit 0
+    completed=1
+    break
   fi
   sleep 3
 done
 
-echo "Kafka replication reassignment did not finish within 6 minutes." >&2
-exit 1
+if [[ "${completed}" -ne 1 ]]; then
+  echo "Kafka replication reassignment did not finish within 6 minutes." >&2
+  exit 1
+fi
+
+for topic in "${topics[@]}"; do
+  invalid="$(kafka-topics --bootstrap-server "${brokers}" --describe --topic "${topic}" \
+    | awk '/ Partition: / { count = split($8, replicas, ","); if (count != 3) print }')"
+  if [[ -n "${invalid}" ]]; then
+    printf '%s\n' "${invalid}"
+    echo "Topic ${topic} does not have exactly three replicas on every partition." >&2
+    exit 1
+  fi
+done
+
+echo "Verified RF3 on every partition of the existing Pack-It topics."
