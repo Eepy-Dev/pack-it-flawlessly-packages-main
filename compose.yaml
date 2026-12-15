@@ -232,6 +232,8 @@ services:
         condition: service_healthy
       kafka3:
         condition: service_healthy
+    environment:
+      PACKIT_KAFKA_REPLICATION_FACTOR: ${PACKIT_KAFKA_REPLICATION_FACTOR:-3}
     entrypoint: ["/bin/bash", "/opt/packit/replicate-existing-topics.sh"]
     volumes:
       - ./infra/kafka/replicate-existing-topics.sh:/opt/packit/replicate-existing-topics.sh:ro
