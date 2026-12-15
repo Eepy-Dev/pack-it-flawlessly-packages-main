@@ -21,8 +21,11 @@ public class RabbitTopologyConfig {
             .deadLetterExchange(DOCUMENT_DLX).deadLetterRoutingKey("documents.intake.dlq").build(); }
     @Bean Queue dispatchQueue() { return QueueBuilder.durable("documents.dispatch")
             .deadLetterExchange(DOCUMENT_DLX).deadLetterRoutingKey("documents.dispatch.dlq").build(); }
+    @Bean Queue deliveryQueue() { return QueueBuilder.durable("documents.delivery")
+            .deadLetterExchange(DOCUMENT_DLX).deadLetterRoutingKey("documents.delivery.dlq").build(); }
     @Bean Queue intakeDlq() { return QueueBuilder.durable("documents.intake.dlq").build(); }
     @Bean Queue dispatchDlq() { return QueueBuilder.durable("documents.dispatch.dlq").build(); }
+    @Bean Queue deliveryDlq() { return QueueBuilder.durable("documents.delivery.dlq").build(); }
 
     @Bean Binding intakeBinding(Queue intakeQueue, TopicExchange documentExchange) {
         return BindingBuilder.bind(intakeQueue).to(documentExchange).with("document.intake");
@@ -30,10 +33,16 @@ public class RabbitTopologyConfig {
     @Bean Binding dispatchBinding(Queue dispatchQueue, TopicExchange documentExchange) {
         return BindingBuilder.bind(dispatchQueue).to(documentExchange).with("document.dispatch");
     }
+    @Bean Binding deliveryBinding(Queue deliveryQueue, TopicExchange documentExchange) {
+        return BindingBuilder.bind(deliveryQueue).to(documentExchange).with("document.delivery");
+    }
     @Bean Binding intakeDlqBinding(Queue intakeDlq, DirectExchange documentDeadLetterExchange) {
         return BindingBuilder.bind(intakeDlq).to(documentDeadLetterExchange).with("documents.intake.dlq");
     }
     @Bean Binding dispatchDlqBinding(Queue dispatchDlq, DirectExchange documentDeadLetterExchange) {
         return BindingBuilder.bind(dispatchDlq).to(documentDeadLetterExchange).with("documents.dispatch.dlq");
+    }
+    @Bean Binding deliveryDlqBinding(Queue deliveryDlq, DirectExchange documentDeadLetterExchange) {
+        return BindingBuilder.bind(deliveryDlq).to(documentDeadLetterExchange).with("documents.delivery.dlq");
     }
 }

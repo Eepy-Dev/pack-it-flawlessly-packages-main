@@ -85,6 +85,8 @@ public class PackageService {
             outboxMessageService.recordDocument(entity, DocumentType.INTAKE);
         } else if (requestedStatus == PackageStatus.READY) {
             outboxMessageService.recordDocument(entity, DocumentType.DISPATCH);
+        } else if (requestedStatus == PackageStatus.DELIVERED) {
+            outboxMessageService.recordDocument(entity, DocumentType.DELIVERY);
         }
         return packageMapper.toResponse(entity);
     }

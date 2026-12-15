@@ -44,16 +44,16 @@ Spring Security runs as an OAuth2 resource server and validates Cognito access t
 
 ## Full local stack with Docker Compose
 
-The [Compose file](compose.yaml) builds this API plus the sibling Historial, Documentos, and Administrador repositories. Keep all four repositories next to each other under the same workspace directory. The Angular frontend is not included. Three PostgreSQL 18 containers each own one database; two RabbitMQ 4.1 nodes form one cluster. The Administrator has no database.
+The [Compose file](compose.yaml) builds this API plus the sibling Historial, Documentos, and Administrador repositories. Keep all four repositories next to each other under the same workspace directory. The Angular frontend is included when the `aws` profile is enabled. Three PostgreSQL 18 containers each own one database; two RabbitMQ 4.1 nodes form one cluster; and three ZooKeeper nodes coordinate three Kafka brokers. Kafka UI connects to all brokers. The Administrator has no database.
 
 ```bash
 cp .env.compose.example .env.compose
 # Replace every placeholder in .env.compose with local passwords and a shared Erlang cookie.
 chmod 600 .env.compose
-docker compose --env-file .env.compose config -q
-docker compose --env-file .env.compose up -d --build
-docker compose --env-file .env.compose ps
-docker compose --env-file .env.compose exec rabbit1 rabbitmqctl cluster_status
+docker compose --env-file .env.compose --profile hybrid --profile aws up -d --build
+docker compose --env-file .env.compose --profile hybrid --profile aws ps
+docker compose --env-file .env.compose --profile hybrid --profile aws exec rabbit1 rabbitmqctl cluster_status
+docker compose --env-file .env.compose --profile hybrid --profile aws exec kafka kafka-broker-api-versions --bootstrap-server kafka:29092,kafka2:29092,kafka3:29092
 ```
 
 On this Arch installation, Docker may require `sudo docker compose` instead of `docker compose`. Do not print `docker compose config` without `-q`: the expanded output contains passwords. The private `.env.compose` is ignored by Git; the committed example contains placeholders only.
@@ -62,10 +62,12 @@ On this Arch installation, Docker may require `sudo docker compose` instead of `
 | --- | --- | --- |
 | RabbitMQ node 1 | AMQP `localhost:5673`, console `http://localhost:15673` | `rabbit1:5672` |
 | RabbitMQ node 2 | AMQP `localhost:5674`, console `http://localhost:15674` | `rabbit2:5672` |
-| Paquetes PostgreSQL | `localhost:5433`, database `packit_packages` | `postgres-packages:5432` |
-| Historial PostgreSQL | `localhost:5434`, database `packit_history` | `postgres-history:5432` |
-| Documentos PostgreSQL | `localhost:5435`, database `packit_documents` | `postgres-documents:5432` |
+| Paquetes PostgreSQL | `localhost:5432`, database `packit_packages` | `db-packages:5432` |
+| Historial PostgreSQL | `localhost:5433`, database `packit_history` | `db-history:5432` |
+| Documentos PostgreSQL | `localhost:5434`, database `packit_documents` | `db-documents:5432` |
 | APIs | `localhost:8080`, `:8082`, `:8083`, `:8084` | Same port on the Compose network |
+| Kafka UI | `http://localhost:8085` | Connects to all three brokers |
+| Kafka brokers | `localhost:9092` (host access) | `kafka:29092`, `kafka2:29092`, `kafka3:29092` |
 
 All host ports bind to `127.0.0.1` by default, so the system PostgreSQL on 5432 and RabbitMQ on 5672 can remain running. Override host ports with `PACKIT_*_PORT` variables if necessary. On EC2, set `PACKIT_API_BIND_ADDRESS=0.0.0.0` in the private `.env.compose` to publish only Paquetes, Historial and Documentos on the public interface; the Administrator, databases and RabbitMQ stay bound to loopback. Permit API ports 8080, 8082 and 8083 in the EC2 security group before using public integrations. The four APIs connect to `rabbit1`; RabbitMQ routes to queues hosted by either cluster node. `rabbit2` joins `rabbit1` using [rabbit2.conf](infra/rabbitmq/rabbit2.conf) and the shared cookie. Check that `cluster_status` lists both `rabbit@rabbit1` and `rabbit@rabbit2`; two running containers alone do not prove clustering.
 
@@ -76,7 +78,11 @@ docker compose --env-file .env.compose logs -f packages history documents admini
 docker compose --env-file .env.compose down
 ```
 
-The work queues remain `classic` and durable. A two-node cluster shares topology but does not replicate their message contents; this setup demonstrates the required cluster, not queue failover.
+The work queues are `documents.intake`, `documents.dispatch` and `documents.delivery`; each has its own durable dead-letter queue. The topic exchange routes the three command types, while a direct dead-letter exchange routes rejected work to the matching DLQ. The queues remain `classic` and durable. A two-node RabbitMQ cluster shares topology but does not replicate classic queue contents; this setup demonstrates the cluster, not queue failover.
+
+Kafka runs with three ZooKeeper nodes and three brokers. Business topics use three partitions and a configurable replication factor (`PACKIT_KAFKA_REPLICATION_FACTOR`, default `3` in Compose); use `3` to demonstrate RF3 and `min.insync.replicas=2`. Before the APIs start, a one-shot Compose service reassigns existing `packit.*` topic replicas across broker IDs 1, 2 and 3 without deleting their messages. Newly created topics and Admin API demo topics use the same configured replication factor.
+
+For the AWS deployment, create a private `.env.aws` from [.env.aws.example](.env.aws.example), replace the User Pool and CloudFront/API Gateway placeholders, and start the stack with `docker compose --env-file .env.aws --profile hybrid --profile aws up -d --build`. The [API Gateway OpenAPI file](infra/aws/api-gateway-openapi.yaml) imports JWT-protected routes for all four backend APIs. See [the AWS setup notes](infra/aws/README.md) for the Cognito callback and API invoke URL sequence.
 
 
 ## Ejecutar Pack-It con Kafka en Windows
@@ -91,20 +97,20 @@ Esta configuración es solo para trabajo local. PostgreSQL usa la clave fácil *
 
 ```powershell
 cd "C:\Users\jorda\OneDrive\Escritorio\Duoc\trabajos\6to semestre\cloud native\ev 3\pack-it-flawlessly-packages-main"
-docker compose up -d --build
-docker compose ps
+docker compose --profile hybrid up -d --build
+docker compose --profile hybrid ps
 ```
 
 Espera a que los contenedores estén en estado `Up` o `running`. Para seguir los logs de inicio:
 
 ```powershell
-docker compose logs -f packages history documents administrator kafka
+docker compose --profile hybrid logs -f packages history documents administrator kafka
 ```
 
 Pulsa `Ctrl+C` para salir de los logs; los servicios seguirán ejecutándose. En otro día, abre Docker Desktop y ejecuta `docker compose start` desde la misma carpeta. Para detenerlos, usa `docker compose stop`. **No uses `docker compose down -v`** porque `-v` borra los volúmenes PostgreSQL. Si modificas Java, reconstruye las APIs con:
 
 ```powershell
-docker compose up -d --build packages history documents administrator
+docker compose --profile hybrid up -d --build packages history documents administrator
 ```
 
 ### 2. Iniciar Angular

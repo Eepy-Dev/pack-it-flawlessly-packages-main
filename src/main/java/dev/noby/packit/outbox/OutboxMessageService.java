@@ -44,7 +44,8 @@ public class OutboxMessageService {
 
     public enum DocumentType {
         INTAKE("document.intake"),
-        DISPATCH("document.dispatch");
+        DISPATCH("document.dispatch"),
+        DELIVERY("document.delivery");
 
         private final String routingKey;
 

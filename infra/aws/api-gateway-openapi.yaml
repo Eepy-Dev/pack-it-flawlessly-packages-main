@@ -1,0 +1,113 @@
+openapi: 3.0.1
+info:
+  title: Pack-It EFT API
+  version: 1.0.0
+x-amazon-apigateway-cors:
+  allowOrigins:
+    - https://REEMPLAZAR_CLOUDFRONT_DOMAIN
+    - http://localhost:4200
+  allowHeaders:
+    - authorization
+    - content-type
+    - accept
+  allowMethods:
+    - OPTIONS
+    - GET
+    - POST
+    - PUT
+    - PATCH
+    - DELETE
+  exposeHeaders:
+    - content-type
+  maxAge: 3600
+  allowCredentials: false
+components:
+  securitySchemes:
+    PackItCognitoJwt:
+      type: openIdConnect
+      openIdConnectUrl: https://cognito-idp.us-east-1.amazonaws.com/us-east-1_MsSzUdhkw/.well-known/openid-configuration
+      x-amazon-apigateway-authorizer:
+        type: jwt
+        jwtConfiguration:
+          audience:
+            - 2pqqikpkv1981km4fq8p0h5km8
+        identitySource: "$request.header.Authorization"
+security:
+  - PackItCognitoJwt: []
+paths:
+  /packages/api/v1/{proxy+}:
+    parameters:
+      - name: proxy
+        in: path
+        required: true
+        schema:
+          type: string
+    x-amazon-apigateway-any-method:
+      responses:
+        default:
+          description: Backend response
+      x-amazon-apigateway-integration:
+        type: HTTP_PROXY
+        httpMethod: ANY
+        uri: http://54.159.147.245
+        connectionType: INTERNET
+        payloadFormatVersion: "1.0"
+        requestParameters:
+          overwrite:path: "$request.path"
+  /history/api/v1/{proxy+}:
+    parameters:
+      - name: proxy
+        in: path
+        required: true
+        schema:
+          type: string
+    x-amazon-apigateway-any-method:
+      responses:
+        default:
+          description: Backend response
+      x-amazon-apigateway-integration:
+        type: HTTP_PROXY
+        httpMethod: ANY
+        uri: http://54.159.147.245
+        connectionType: INTERNET
+        payloadFormatVersion: "1.0"
+        requestParameters:
+          overwrite:path: "$request.path"
+  /documents/api/v1/{proxy+}:
+    parameters:
+      - name: proxy
+        in: path
+        required: true
+        schema:
+          type: string
+    x-amazon-apigateway-any-method:
+      responses:
+        default:
+          description: Backend response
+      x-amazon-apigateway-integration:
+        type: HTTP_PROXY
+        httpMethod: ANY
+        uri: http://54.159.147.245
+        connectionType: INTERNET
+        payloadFormatVersion: "1.0"
+        requestParameters:
+          overwrite:path: "$request.path"
+  /administrator/api/v1/{proxy+}:
+    parameters:
+      - name: proxy
+        in: path
+        required: true
+        schema:
+          type: string
+    x-amazon-apigateway-any-method:
+      responses:
+        default:
+          description: Backend response
+      x-amazon-apigateway-integration:
+        type: HTTP_PROXY
+        httpMethod: ANY
+        uri: http://54.159.147.245
+        connectionType: INTERNET
+        payloadFormatVersion: "1.0"
+        requestParameters:
+          overwrite:path: "$request.path"

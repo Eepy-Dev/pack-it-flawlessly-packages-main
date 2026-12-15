@@ -63,7 +63,7 @@ class OutboxRabbitIntegrationTest {
         jdbcTemplate.update(
                 "INSERT INTO outbox_events (event_id, exchange_name, routing_key, payload, created_at) "
                         + "VALUES (?, ?, ?, CAST(? AS jsonb), ?)",
-                eventId, RabbitTopologyConfig.HISTORY_EXCHANGE, "missing." + suffix,
+                eventId, RabbitTopologyConfig.DOCUMENT_EXCHANGE, "missing." + suffix,
                 payload, Timestamp.from(Instant.now()));
 
         assertEquals(0, dispatchService.publishBatch());
@@ -75,7 +75,7 @@ class OutboxRabbitIntegrationTest {
         try {
             amqpAdmin.declareQueue(queue);
             amqpAdmin.declareBinding(BindingBuilder.bind(queue)
-                    .to(new TopicExchange(RabbitTopologyConfig.HISTORY_EXCHANGE))
+                    .to(new TopicExchange(RabbitTopologyConfig.DOCUMENT_EXCHANGE))
                     .with(routingKey));
             jdbcTemplate.update("UPDATE outbox_events SET routing_key = ? WHERE event_id = ?", routingKey, eventId);
 
