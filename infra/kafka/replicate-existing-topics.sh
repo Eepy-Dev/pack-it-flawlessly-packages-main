@@ -28,7 +28,7 @@ printf '{"version":1,"partitions":[' > "${reassignment_file}"
 separator=""
 for topic in "${topics[@]}"; do
   mapfile -t partitions < <(kafka-topics --bootstrap-server "${brokers}" --describe --topic "${topic}" \
-    | awk '/ Partition: [0-9]+ / { print $4 }')
+    | awk '{ for (i = 1; i <= NF; i++) if ($i == "Partition:") { print $(i + 1); break } }')
   for partition in "${partitions[@]}"; do
     first=$((partition % broker_count + 1))
     second=$(((partition + 1) % broker_count + 1))
@@ -80,7 +80,7 @@ fi
 
 for topic in "${topics[@]}"; do
   invalid="$(kafka-topics --bootstrap-server "${brokers}" --describe --topic "${topic}" \
-    | awk '/ Partition: / { count = split($8, replicas, ","); if (count != 3) print }')"
+    | awk '{ for (i = 1; i <= NF; i++) if ($i == "Partition:") { count = split($(i + 5), replicas, ","); if (count != 3) print; break } }')"
   if [[ -n "${invalid}" ]]; then
     printf '%s\n' "${invalid}"
     echo "Topic ${topic} does not have exactly three replicas on every partition." >&2
